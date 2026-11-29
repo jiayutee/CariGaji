@@ -13093,10 +13093,16 @@ export default function App() {
       // has a known WebKit bug where it stays pinned to the keyboard-open
       // height afterwards — leaving the bottom nav pushed off-screen until
       // something else forces a relayout (hence "restart the app" fixing it).
+      //
+      // vv.width/height are CSS px of the *visible* area and shrink by 1/scale
+      // while the user pinch-zooms. Multiplying by vv.scale returns unzoomed
+      // layout px (so zooming never shrinks the shell or flips isMobile) while
+      // the keyboard still reduces height. At scale 1 this is a no-op.
       const vv = window.visualViewport;
+      const scale = vv && vv.scale > 0 ? vv.scale : 1;
       setViewport({
-        width: vv ? vv.width : window.innerWidth,
-        height: vv ? vv.height : window.innerHeight,
+        width: vv ? vv.width * scale : window.innerWidth,
+        height: vv ? vv.height * scale : window.innerHeight,
       });
     };
 
