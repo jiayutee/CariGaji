@@ -91,6 +91,9 @@
         box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.45) !important;
         border-radius: 8px;
       }
+      /* Moves the ring off a transparent hit-area button onto its visible glyph span (same BRAND.primary ring; --cg-shadow keeps the span's drop shadow) */
+      .cg-focus-inner:focus-visible { box-shadow: none !important; }
+      .cg-focus-inner:focus-visible > span { box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.45), 0 4px 10px var(--cg-shadow) !important; }
       @keyframes cg-toast-in {
         from { opacity: 0; transform: translateY(8px); }
         to { opacity: 1; transform: translateY(0); }
