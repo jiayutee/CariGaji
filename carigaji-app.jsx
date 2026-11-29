@@ -11473,6 +11473,7 @@ const CookieConsentManager = ({ isMobile }) => {
               Cookie preferences stay reachable via Settings (and the
               Discover-tab footer) even after this is hidden. */}
           <button
+            className="cg-focus-inner"
             onClick={hideBubble}
             aria-label={t("cookie.hideBubble")}
             title={t("cookie.hideBubble")}
