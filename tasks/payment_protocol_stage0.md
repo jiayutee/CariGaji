@@ -24,7 +24,10 @@ These facts limit what the protocol can promise:
 - **Hours have evidence.** Check-in and check-out are QR-timestamped. The worker
   submits checkout hours, and the employer either confirms or disputes them
   (`shift_checkout_submitted` / `shift_checkout_disputed`). Submitted hours are
-  capped at the contracted hours.
+  capped at 150% of the contracted hours, not at the contracted hours
+  (`20261015b_dogfood_rules.sql`), and the payout is calculated on the hours
+  the employer confirms. So a pilot payout can reach 1.5x the contracted wage;
+  size the §4 backstop cap for that.
 - **Cancellation compensation is calculated, but nobody pays it.** The live
   `cancellation_tiers` table (read 2026-11-23) holds these rates for an
   employer who cancels:
