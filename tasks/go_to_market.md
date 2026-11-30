@@ -14,7 +14,7 @@ get people who show up." The second half is real today. The first half is not:
 
 | claim | status | evidence |
 |---|---|---|
-| Employer funds are committed before the shift | **NOT TRUE** | `employer_wallet_enforced()` reads a `platform_settings` row that does not exist → returns false. Offers are never blocked on funding. Live check returns `[]`. |
+| Employer funds are committed before the shift | **NOT TRUE** | `employer_wallet_enforced()` reads `platform_settings.employer_wallet_enforced`. The row is seeded `false` by `20260820_employer_wallet_ledger.sql` and is still `false` (service-role check 2026-11-30; the earlier "row missing" reading was an anon REST check, which RLS hides it from), so the function returns false and offers are never blocked on funding. |
 | Worker is paid within 48–72h | **NOT TRUE** | No payment gateway. Money enters only via an admin manually recording a bank transfer (`admin_record_topup`). |
 | A payout actually moves money | **NOT TRUE** | `payout_item` records an obligation. There is no disbursement rail. |
 | Workers are MyKad-verified | **PARTLY TRUE** | Workers upload MyKad/passport and a selfie, and an admin reviews them in the KYC queue. Human review is real; there is no automated vendor match. Say "checked by our team", not "biometrically verified". |
@@ -70,9 +70,9 @@ No new engineering required. Gates:
 - [ ] **Business bank account** — blocks taking any employer deposit.
 - [ ] **Payment gateway / PSP** — see `tasks/funding_architecture.md`. Until
       this exists, every ringgit is a manual transfer.
-- [ ] **Create the `platform_settings` row and flip `employer_wallet_enforced`
-      to true** — today the switch reads a row that does not exist, so escrow
-      is silently off. **Filed as a backlog item.**
+- [ ] **Flip `employer_wallet_enforced` to true** — the `platform_settings` row
+      exists (seeded by the 20260820 migration) but is set to `false`, so escrow is still off.
+      Only flip it once real top-ups exist. **Filed as a backlog item.**
 - [ ] **Verify the admin top-up success path** — still unverified; the failure
       path works, the write itself has never run.
 
