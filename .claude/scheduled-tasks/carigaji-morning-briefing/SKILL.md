@@ -102,8 +102,11 @@ fixes that have landed but not deployed yet — testing live first means
 re-finding bugs that are already fixed, and reporting them as new.
 
 Only after the local pass, spot-check the live deployment
-(https://jiayutee.github.io/CariGaji/) for anything deploy-specific: the
-service worker, the 404.html fallback on /employer and /admin deep links, and
+(https://carigaji.jiayutee.workers.dev/, the canonical host; GitHub Pages at
+jiayutee.github.io/CariGaji/ is only a secondary mirror) for anything
+deploy-specific: the service worker, the deep-link fallback on /employer and
+/admin (on Workers this comes from wrangler.jsonc `not_found_handling`, not
+404.html), and
 whether the deployed bundle actually contains today's fix (grep the
 `carigaji-app-*.js` chunk, NOT the entry chunk — the entry chunk gives false
 negatives).
