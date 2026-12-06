@@ -5,7 +5,7 @@ description: How to review a commit range of the CariGaji repo for bugs. Use whe
 
 # CariGaji bug triage
 
-The repo is at /workspace/carigaji. Read `CLAUDE.md` and `tasks/lessons.md` before anything else: the lessons are real outages from this codebase and most new bugs are a repeat of one.
+Read `CLAUDE.md` and `tasks/lessons.md` before anything else: the lessons are real outages from this codebase and most new bugs are a repeat of one.
 
 ## Order of work
 
@@ -45,4 +45,4 @@ The repo is at /workspace/carigaji. Read `CLAUDE.md` and `tasks/lessons.md` befo
 
 ## Output
 
-Report per the investigator format. Distinguish "proved by running X" from "read the code and believe". Never claim a migration works unless it was executed; you cannot execute SQL here, so say so and recommend rather than assert.
+Report in the format your instructions define. Distinguish "proved by running X" from "read the code and believe". Never claim a migration works unless it was executed; you cannot execute SQL in CI, so say so and recommend rather than assert.

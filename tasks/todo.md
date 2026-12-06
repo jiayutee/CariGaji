@@ -382,3 +382,26 @@ Built as chosen by the owner: full team (commander + investigator threads per ar
 quality, skill upload and the multiagent roster call are untested until the first real run.
 Known gaps: no Supabase/Cloudflare log access (static + probe only); SQL/RLS fixes are recommendations
 only; main must be protected by a ruleset because a Contents:write token can push anywhere.
+
+## Revision 2026-12-06: switched to Claude Code Action on the owner's Claude plan (no API key)
+
+The owner has no API key and chose to use the Claude plan token. Managed Agents needs a Console
+API key / `ant auth login` (pay-as-you-go), so it was replaced by `anthropics/claude-code-action@v1`
+with `CLAUDE_CODE_OAUTH_TOKEN` (from `claude setup-token`). The Managed Agents build stays in git
+history (commit 0d74834, `managed-agent/`).
+
+Read from the action's source (cloned, d305b0f) before building, which changed the design:
+- It does NOT accept `push` events (only PR/issue events plus workflow_dispatch, repository_dispatch,
+  schedule, workflow_run). So the trigger is `workflow_run` on "Deploy to GitHub Pages" (also
+  removes the old poll-for-deploy step) plus manual dispatch.
+- `github_token: ${{ github.token }}` skips the Claude GitHub App/OIDC path; no PAT or app install.
+- Default permission mode is "auto": broad Bash allow rules are ignored, narrow ones skip review.
+  The repo's `.claude/settings.json` has `Bash(git *)`; explicit `--disallowedTools` deny rules for
+  force-push and pushes to main override it, and the README requires a branch ruleset on main.
+
+- [x] Skills moved to `.claude/skills/` (auto-discovered), probe.sh path updated
+- [x] `.github/watcher/prompt.md` (single agent; no notebook: it checks open `watcher` issues instead)
+- [x] `.github/workflows/watcher.yml` rewritten; `.github/watcher/README.md`; `managed-agent/` removed
+- [x] YAML parses; probe.sh syntax ok
+- [ ] NOT run: needs the secret and the workflow on main. Untested: the exact `--allowedTools` set
+      (a missing rule shows up as "not permitted" in the report), report.md hand-off, range resolution.

@@ -1,13 +1,21 @@
 name: CariGaji Watcher
 
-# After every push to main, an agent on Claude Managed Agents reviews the commit
-# range for bugs and network-traffic problems, and opens a GitHub issue with the
-# findings. It may push fix branches named watcher/*; it never touches main.
-# Setup: managed-agent/README.md. Until the secrets below exist this job exits
+# After each deploy of main, Claude Code reviews the commit range for bugs and
+# network-traffic problems and opens a GitHub issue with the findings. It may
+# push fix branches named watcher/*; it never touches main.
+#
+# Auth is your Claude plan (Pro/Max) via a long-lived OAuth token, so there is
+# no API billing: the runs count against your plan's usage limits.
+# Setup: .github/watcher/README.md. Until the secret exists this job exits
 # green without doing anything, so it is safe to merge before setup.
+#
+# Note: GitHub only fires workflow_run / workflow_dispatch from the version of
+# this file on the default branch, so nothing runs until it is merged to main.
 
 on:
-  push:
+  workflow_run:
+    workflows: ["Deploy to GitHub Pages"]
+    types: [completed]
     branches: [main]
   workflow_dispatch:
     inputs:
@@ -18,38 +26,30 @@ on:
         description: "Head commit (default: current main)"
         required: false
 
-# One review at a time so runs queue instead of racing on the agent's notebook.
+# One review at a time so runs queue instead of racing.
 concurrency:
   group: carigaji-watcher
   cancel-in-progress: false
 
 permissions:
-  contents: read
-  issues: write
-  actions: read
+  contents: write   # push watcher/* fix branches
+  issues: write     # open the findings issue
+  actions: read     # find the previous successful deploy
 
 jobs:
   watch:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 45
     env:
-      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-      WATCHER_REPO_TOKEN: ${{ secrets.WATCHER_REPO_TOKEN }}
-      WATCHER_AGENT_ID: ${{ vars.WATCHER_AGENT_ID }}
-      WATCHER_ENVIRONMENT_ID: ${{ vars.WATCHER_ENVIRONMENT_ID }}
-      WATCHER_NOTEBOOK_ID: ${{ vars.WATCHER_NOTEBOOK_ID }}
-      WATCHER_REPO: ${{ github.repository }}
       GH_TOKEN: ${{ github.token }}
     steps:
       - name: Check setup
         id: ready
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
         run: |
-          missing=""
-          for v in ANTHROPIC_API_KEY WATCHER_REPO_TOKEN WATCHER_AGENT_ID WATCHER_ENVIRONMENT_ID WATCHER_NOTEBOOK_ID; do
-            [ -n "${!v}" ] || missing="$missing $v"
-          done
-          if [ -n "$missing" ]; then
-            echo "::notice::Watcher not set up (missing:$missing). See managed-agent/README.md."
+          if [ -z "$CLAUDE_CODE_OAUTH_TOKEN" ]; then
+            echo "::notice::Watcher not set up: add the CLAUDE_CODE_OAUTH_TOKEN secret. See .github/watcher/README.md."
             echo "go=false" >> "$GITHUB_OUTPUT"
           else
             echo "go=true" >> "$GITHUB_OUTPUT"
@@ -58,6 +58,8 @@ jobs:
       - uses: actions/checkout@v4
         if: steps.ready.outputs.go == 'true'
         with:
+          # The deployed commit (a main push, so trusted); manual runs use main.
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
           fetch-depth: 50
 
       - uses: actions/setup-node@v4
@@ -69,51 +71,64 @@ jobs:
         if: steps.ready.outputs.go == 'true'
         env:
           EVENT: ${{ github.event_name }}
-          PUSH_BEFORE: ${{ github.event.before }}
-          PUSH_AFTER: ${{ github.sha }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          RUN_CREATED: ${{ github.event.workflow_run.created_at }}
+          DEPLOY_RESULT: ${{ github.event.workflow_run.conclusion }}
           IN_BEFORE: ${{ inputs.before }}
           IN_AFTER: ${{ inputs.after }}
         run: |
           if [ "$EVENT" = "workflow_dispatch" ]; then
             after="$(git rev-parse "${IN_AFTER:-HEAD}")"
             before="$(git rev-parse "${IN_BEFORE:-$after~10}" 2>/dev/null || git rev-list --max-parents=0 HEAD | tail -1)"
-            reason="manual run"
+            result="not applicable (manual run)"
           else
-            after="$PUSH_AFTER"
-            before="$PUSH_BEFORE"
-            case "$before" in 0000000*) before="$(git rev-parse "$after^")" ;; esac
-            reason="push to main"
+            after="$HEAD_SHA"
+            result="$DEPLOY_RESULT"
+            export AFTER="$after"
+            # Start from the previous successful deploy of main, so a run after
+            # a failed deploy covers the failed commits too.
+            before="$(gh run list --workflow deploy.yml --branch main --status success --limit 30 \
+              --json headSha,createdAt \
+              --jq '[.[] | select(.headSha != env.AFTER and .createdAt < env.RUN_CREATED)] | .[0].headSha // empty')"
+            [ -n "$before" ] || before="$(git rev-parse "$after^")"
           fi
+          git cat-file -e "$before^{commit}" 2>/dev/null || before="$(git rev-parse "$after^")"
           echo "BEFORE=$before" >> "$GITHUB_ENV"
           echo "AFTER=$after" >> "$GITHUB_ENV"
-          echo "REASON=$reason" >> "$GITHUB_ENV"
-          echo "Range: $before..$after ($reason)"
+          echo "DEPLOY_RESULT=$result" >> "$GITHUB_ENV"
+          echo "Range: $before..$after (deploy: $result)"
 
-      - name: Wait for the deploy of this commit (up to 10 min)
-        if: steps.ready.outputs.go == 'true' && github.event_name == 'push'
-        run: |
-          for i in $(seq 1 40); do
-            state="$(gh run list --workflow deploy.yml --commit "$AFTER" --json status,conclusion --jq '.[0] | "\(.status) \(.conclusion)"' 2>/dev/null || true)"
-            case "$state" in completed*) echo "deploy: $state"; break ;; esac
-            sleep 15
-          done
-
-      - name: Install
+      - name: Review with Claude Code
+        id: claude
         if: steps.ready.outputs.go == 'true'
-        working-directory: managed-agent
-        run: npm ci
+        uses: anthropics/claude-code-action@v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          github_token: ${{ github.token }}
+          # Optional: pin a model with --model. Opus uses your plan limits faster.
+          claude_args: >-
+            --max-turns 60
+            --allowedTools "Read,Grep,Glob,Write,Edit,Bash(git log:*),Bash(git diff:*),Bash(git show:*),Bash(git status:*),Bash(git fetch:*),Bash(git rev-parse:*),Bash(git worktree:*),Bash(git checkout -b watcher/*),Bash(git add:*),Bash(git commit:*),Bash(git push origin watcher/*),Bash(npm ci),Bash(npm run check:*),Bash(npm run build),Bash(npx esbuild:*),Bash(bash .claude/skills/carigaji-traffic-audit/probe.sh:*),Bash(curl -sS -I:*),Bash(gh issue list:*),Bash(du:*),Bash(ls:*),Bash(wc:*)"
+            --disallowedTools "Bash(git push --force:*),Bash(git push -f:*),Bash(git push origin main:*),Bash(git push origin HEAD:main:*),Bash(git push origin HEAD:refs/heads/main:*),Bash(git push origin +*)"
+          prompt: |
+            Read .github/watcher/prompt.md and follow it exactly.
 
-      - name: Run the Watcher
-        if: steps.ready.outputs.go == 'true'
-        working-directory: managed-agent
-        run: |
-          set -o pipefail
-          node run.mjs --before "$BEFORE" --after "$AFTER" --reason "$REASON" --out "$GITHUB_WORKSPACE/report.md" | tee -a "$GITHUB_STEP_SUMMARY" > /dev/null
+            Run details:
+            - Repository: ${{ github.repository }}
+            - Range to review: ${{ env.BEFORE }}..${{ env.AFTER }}
+            - Result of the deploy workflow for this commit: ${{ env.DEPLOY_RESULT }}
+            - Trigger: ${{ github.event_name }}
 
       - name: Open an issue if there are findings
-        if: steps.ready.outputs.go == 'true'
+        if: ${{ always() && steps.ready.outputs.go == 'true' }}
+        env:
+          CONCLUSION: ${{ steps.claude.outputs.conclusion }}
         run: |
-          [ -s report.md ] || { echo "no report"; exit 1; }
+          if [ ! -s report.md ]; then
+            echo "::error::Claude finished with '$CONCLUSION' but wrote no report.md. See the previous step's log."
+            exit 1
+          fi
+          cat report.md >> "$GITHUB_STEP_SUMMARY"
           status="$(grep -E '^WATCHER_STATUS:' report.md | tail -1 | awk '{print $2}')"
           branches="$(grep -E '^FIX_BRANCHES:' report.md | tail -1 | sed 's/^FIX_BRANCHES:[[:space:]]*//')"
           echo "status=$status branches=$branches"
@@ -130,5 +145,5 @@ jobs:
               done
             fi
           } > issue.md
-          gh label create watcher --color 5319e7 --description "Opened by the CariGaji Watcher agent" --force >/dev/null
+          gh label create watcher --color 5319e7 --description "Opened by the CariGaji Watcher" --force >/dev/null
           gh issue create --title "Watcher: findings in ${BEFORE:0:7}..${AFTER:0:7}" --label watcher --body-file issue.md

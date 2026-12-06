@@ -21,7 +21,7 @@ Search the changed lines (`git diff BASE..HEAD`) for:
 
 ## 2. Measured, with probe.sh
 
-`bash probe.sh <base-url>` (find the script with `find / -name probe.sh -path "*carigaji-traffic-audit*" 2>/dev/null`; it ships in this skill folder). It prints, for the app shell and its JS/CSS assets: HTTP status, redirects, time to first byte, total time, bytes transferred, `content-encoding`, `cache-control`, and the sum of JS+CSS bytes.
+`bash .claude/skills/carigaji-traffic-audit/probe.sh <base-url>`. It prints, for the app shell and its JS/CSS assets: HTTP status, redirects, time to first byte, total time, bytes transferred, `content-encoding`, `cache-control`, and the sum of JS+CSS bytes.
 
 Run it against `https://carigaji.jiayutee.workers.dev` (canonical) and, if reachable, `https://jiayutee.github.io/CariGaji/`. Flags to raise:
 
@@ -36,8 +36,8 @@ To compare bundle size across the range: build BASE and HEAD in separate worktre
 
 ## What you cannot see
 
-You have no access to Supabase logs or Cloudflare analytics from here, so you cannot count real requests per user. Say so; give the static estimate (requests per page view as a function of list size) and label it an estimate.
+You have no access to Supabase logs or Cloudflare analytics in CI, so you cannot count real requests per user. Say so; give the static estimate (requests per page view as a function of list size) and label it an estimate.
 
 ## Output
 
-Per the investigator format. For each finding give the request-count or byte arithmetic, not just "this is inefficient".
+In the format your instructions define. For each finding give the request-count or byte arithmetic, not just "this is inefficient".
