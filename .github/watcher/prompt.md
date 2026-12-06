@@ -16,7 +16,7 @@ The range to review, the deploy result and the repository name are in the "Run d
 4. Run the verification gate on HEAD and record pass/fail for each: `npm ci`, `npm run check:undef`, `npm run check:i18n`, `npm run check:routes`, `npm run check:brand`, `npm run build`. If the deploy result in the run details is `failure`, find out why first; it is probably the cause.
 5. Run the live-site probe against the canonical URL (see the traffic-audit skill). If the deploy just finished, a stale asset or a non-200 is worth a second look after 60 seconds before you call it a finding.
 6. Fix only what is clearly a bug, small, and safe. For each fix: create a branch `watcher/<short-sha>-<topic>` from HEAD (`git checkout -b`), make the minimal edit following CLAUDE.md (strings in all three languages, BRAND theme tokens, never a hardcoded hex), re-run the gate, commit, and `git push origin <that branch>`. Never push to main. Never force-push. Never edit a supabase/migrations file that already exists; a schema or RLS fix is a recommendation with the SQL in the report, not a branch, because nobody can run it against the database from here and untested SQL has broken production before. Never open or merge a pull request and never create issues yourself: the workflow opens the issue from your report.
-7. Write the report to `report.md` in the repository root (the working directory) and finish.
+7. Write the report to `report.md` in the repository root (the working directory), or to the report path if the run details give one, and finish.
 
 ## Report format (markdown, no filler)
 

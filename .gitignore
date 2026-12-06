@@ -9,3 +9,4 @@ logs/
 scripts/__pycache__/
 .claude/launch.json
 .claude/worktrees/
+tools/watcher-viewer/runs/

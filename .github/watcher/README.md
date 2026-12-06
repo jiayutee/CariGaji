@@ -28,6 +28,12 @@ channels that never unsubscribe, `select('*')`, bundle growth) and `probe.sh`, w
 site and checks status codes, compression and cache headers. It cannot see Supabase logs or
 Cloudflare analytics, and the prompt tells it to say so.
 
+## See it before merging
+
+`node tools/watcher-viewer/server.mjs` opens a local page that runs the Watcher on any commit range with
+your own Claude Code login and streams every tool call, blocked command and the final report. Add
+`--demo` to see the interface with a canned run that uses nothing. Details: `tools/watcher-viewer/README.md`.
+
 ## One-time setup
 
 1. On your own computer, signed in to Claude Code with your plan, run `claude setup-token` and copy

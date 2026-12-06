@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CariGaji Watcher</title>
+<style>
+:root{--bg:#f6f7f9;--card:#fff;--ink:#1b1f24;--mute:#6a737d;--line:#e1e4e8;--accent:#5319e7;--ok:#1a7f37;--warn:#9a6700;--bad:#cf222e;--code:#f0f2f5}
+@media (prefers-color-scheme:dark){:root{--bg:#0f1115;--card:#171a21;--ink:#e6e8eb;--mute:#8b949e;--line:#2a2f39;--accent:#a78bfa;--ok:#3fb950;--warn:#d29922;--bad:#f85149;--code:#1f2430}}
+*{box-sizing:border-box}body{margin:0;font:14px/1.5 system-ui,sans-serif;background:var(--bg);color:var(--ink)}
+header{display:flex;align-items:center;gap:12px;padding:12px 20px;border-bottom:1px solid var(--line);background:var(--card)}
+h1{font-size:16px;margin:0}.pill{font-size:12px;padding:2px 8px;border-radius:99px;border:1px solid var(--line);color:var(--mute)}
+main{display:grid;grid-template-columns:340px 1fr 1fr;gap:16px;padding:16px;align-items:start}
+@media(max-width:1100px){main{grid-template-columns:1fr}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px}
+label{display:block;font-size:12px;color:var(--mute);margin:10px 0 4px}
+input[type=text]{width:100%;padding:7px 9px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);font:13px ui-monospace,monospace}
+button{padding:8px 14px;border-radius:6px;border:1px solid var(--accent);background:var(--accent);color:#fff;font-weight:600;cursor:pointer}
+button.ghost{background:none;color:var(--ink);border-color:var(--line)}button:disabled{opacity:.45;cursor:default}
+.row{display:flex;gap:8px;margin-top:12px}.chk{display:flex;gap:8px;align-items:flex-start;margin-top:12px;font-size:13px}
+pre{margin:0;white-space:pre-wrap;word-break:break-word;font:12px/1.45 ui-monospace,monospace}
+#commits{max-height:220px;overflow:auto;background:var(--code);padding:8px;border-radius:6px;margin-top:10px;color:var(--mute)}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:14px}.stat{background:var(--code);border-radius:6px;padding:6px 8px}
+.stat b{display:block;font-size:16px}.stat span{font-size:11px;color:var(--mute)}
+#timeline{display:flex;flex-direction:column;gap:8px;max-height:calc(100vh - 110px);overflow:auto}
+.ev{border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:var(--card)}
+.ev.msg{border-left:3px solid var(--accent)}.ev.status{background:none;border:none;color:var(--mute);padding:2px 4px;font-size:12px}
+.ev.status.error,.ev.err{color:var(--bad)}.ev.status.warn{color:var(--warn)}
+.tool{font-size:11px;font-weight:700;letter-spacing:.03em;text-transform:uppercase;color:var(--accent);margin-right:6px}
+.badge{font-size:11px;padding:1px 6px;border-radius:4px;margin-left:6px}.badge.ok{background:color-mix(in srgb,var(--ok) 18%,transparent);color:var(--ok)}
+.badge.bad{background:color-mix(in srgb,var(--bad) 18%,transparent);color:var(--bad)}
+details{margin-top:6px}summary{cursor:pointer;color:var(--mute);font-size:12px}
+#report{max-height:calc(100vh - 110px);overflow:auto}#report table{border-collapse:collapse;width:100%;margin:8px 0;font-size:13px}
+#report th,#report td{border:1px solid var(--line);padding:5px 8px;text-align:left;vertical-align:top}#report h1{font-size:17px}
+#report code{background:var(--code);padding:1px 4px;border-radius:4px}.verdict{display:inline-block;font-weight:700;padding:3px 10px;border-radius:6px;margin-bottom:8px}
+.verdict.clean{background:color-mix(in srgb,var(--ok) 18%,transparent);color:var(--ok)}.verdict.findings{background:color-mix(in srgb,var(--warn) 22%,transparent);color:var(--warn)}
+.empty{color:var(--mute)}
+</style></head><body>
+<header><h1>CariGaji Watcher</h1><span class="pill" id="mode">…</span><span class="pill" id="branch"></span><span style="margin-left:auto" class="pill" id="state">idle</span></header>
+<main>
+ <section class="card">
+  <label for="before">Base (before)</label><input type="text" id="before" value="HEAD~5">
+  <label for="after">Head (after)</label><input type="text" id="after" value="HEAD">
+  <div id="commits" class="empty">Pick a range to preview its commits.</div>
+  <label class="chk"><input type="checkbox" id="fixes"><span>Allow fix branches (commit and push <code>watcher/*</code> from a throwaway worktree). Off = report only.</span></label>
+  <div class="row"><button id="run">Run</button><button id="preview" class="ghost">Preview range</button><button id="stop" class="ghost" disabled>Stop</button></div>
+  <div class="stats"><div class="stat"><b id="s-time">0s</b><span>elapsed</span></div><div class="stat"><b id="s-tools">0</b><span>tool calls</span></div><div class="stat"><b id="s-blocked">0</b><span>blocked</span></div><div class="stat"><b id="s-cost">–</b><span>cost</span></div></div>
+  <p class="empty" style="font-size:12px;margin-top:14px">Runs the same prompt, skills and tool allowlist as the GitHub workflow. A tool call it would not be allowed to make in CI shows up here as <b>blocked</b>.</p>
+ </section>
+ <section class="card"><div id="timeline"><div class="empty">Nothing running. Press Run.</div></div></section>
+ <section class="card"><div id="report"><div class="empty">The report appears here when the run finishes.</div></div></section>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+let tools = 0, blocked = 0, t0 = 0, timer = null, es = null; const cards = new Map();
+
+// Tiny markdown renderer. Input is escaped first; agent output is untrusted.
+function md(src) {
+  const lines = esc(src).split("\n"); const out = []; let i = 0;
+  const inline = (s) => s.replace(/`([^`]+)`/g, "<code>$1</code>").replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>");
+  while (i < lines.length) {
+    const l = lines[i];
+    if (/^\|.*\|$/.test(l.trim()) && /^\|?[\s:|-]+\|?$/.test(lines[i + 1] ?? "")) {
+      const cells = (r) => r.trim().replace(/^\||\|$/g, "").split("|").map((c) => inline(c.trim()));
+      let h = "<table><tr>" + cells(l).map((c) => `<th>${c}</th>`).join("") + "</tr>"; i += 2;
+      while (i < lines.length && /^\|.*\|$/.test(lines[i].trim())) { h += "<tr>" + cells(lines[i]).map((c) => `<td>${c}</td>`).join("") + "</tr>"; i++; }
+      out.push(h + "</table>"); continue;
+    }
+    const hm = l.match(/^(#{1,3})\s+(.*)/);
+    if (hm) out.push(`<h${hm[1].length}>${inline(hm[2])}</h${hm[1].length}>`);
+    else if (/^\s*[-*]\s+/.test(l)) out.push("<div>• " + inline(l.replace(/^\s*[-*]\s+/, "")) + "</div>");
+    else if (l.trim()) out.push("<p>" + inline(l) + "</p>");
+    i++;
+  }
+  return out.join("\n");
+}
+const fmt = (ms) => { const s = Math.floor(ms / 1000); return s < 60 ? s + "s" : Math.floor(s / 60) + "m " + (s % 60) + "s"; };
+const add = (node) => { const tl = $("timeline"); const stick = tl.scrollTop + tl.clientHeight >= tl.scrollHeight - 40; tl.appendChild(node); if (stick) tl.scrollTop = tl.scrollHeight; };
+const el = (cls, html) => { const d = document.createElement("div"); d.className = "ev " + cls; if (html != null) d.innerHTML = html; return d; };
+const describe = (name, input) => esc(name === "Bash" ? input.command : input.file_path ?? input.pattern ?? input.path ?? JSON.stringify(input));
+const flat = (c) => (typeof c === "string" ? c : (c ?? []).map((b) => b.text ?? "").join("\n"));
+
+function handle(ev) {
+  if (ev.type === "watcher") {
+    if (ev.kind === "start") { $("timeline").innerHTML = ""; $("report").innerHTML = '<div class="empty">Running…</div>'; tools = blocked = 0; cards.clear(); t0 = Date.now(); setRunning(true);
+      $("before").value = ev.before.slice(0, 12); $("after").value = ev.after.slice(0, 12); $("fixes").checked = ev.allowFixes; }
+    else if (ev.kind === "status") add(el("status " + ev.level, esc(ev.text)));
+    else if (ev.kind === "report") renderReport(ev.text);
+    else if (ev.kind === "done") { setRunning(false); add(el("status", `Finished (exit ${ev.code}). Saved to ${esc(ev.dir)}`)); }
+  } else if (ev.type === "assistant") {
+    for (const b of ev.message?.content ?? []) {
+      if (b.type === "text" && b.text.trim()) add(el("msg", "<pre>" + esc(b.text) + "</pre>"));
+      if (b.type === "tool_use") { tools++; $("s-tools").textContent = tools;
+        const d = el("call", `<span class="tool">${esc(b.name)}</span><span class="cmd"></span><span class="res"></span>`);
+        d.querySelector(".cmd").innerHTML = "<code>" + describe(b.name, b.input ?? {}) + "</code>"; cards.set(b.id, d); add(d); }
+    }
+  } else if (ev.type === "user") {
+    for (const b of ev.message?.content ?? []) if (b.type === "tool_result") {
+      const d = cards.get(b.tool_use_id); if (!d) continue; const text = flat(b.content);
+      if (b.is_error) { blocked++; $("s-blocked").textContent = blocked; d.classList.add("err"); }
+      d.querySelector(".res").innerHTML = `<span class="badge ${b.is_error ? "bad" : "ok"}">${b.is_error ? "blocked / error" : "ok"}</span>`;
+      if (text.trim()) d.insertAdjacentHTML("beforeend", `<details><summary>output (${text.length} chars)</summary><pre>${esc(text.slice(0, 4000))}${text.length > 4000 ? "\n…" : ""}</pre></details>`);
+    }
+  } else if (ev.type === "result") {
+    if (ev.total_cost_usd != null) $("s-cost").textContent = ev.total_cost_usd ? "$" + ev.total_cost_usd.toFixed(2) : "plan";
+    add(el("status", `Agent finished: ${ev.num_turns ?? "?"} turns, ${fmt(ev.duration_ms ?? 0)}${ev.is_error ? " (error)" : ""}`));
+  }
+}
+function renderReport(text) {
+  const m = text.match(/^WATCHER_STATUS:\s*(\w+)/m); const v = m ? m[1] : "unknown";
+  $("report").innerHTML = `<span class="verdict ${esc(v)}">${esc(v.toUpperCase())}</span>` + md(text);
+}
+function setRunning(on) { $("run").disabled = on; $("stop").disabled = !on; $("state").textContent = on ? "running" : "idle";
+  clearInterval(timer); if (on) timer = setInterval(() => ($("s-time").textContent = fmt(Date.now() - t0)), 500); }
+function connect() { es?.close(); es = new EventSource("/api/events"); es.onmessage = (m) => handle(JSON.parse(m.data)); }
+async function preview() {
+  const q = new URLSearchParams({ before: $("before").value, after: $("after").value });
+  const r = await fetch("/api/commits?" + q); const j = await r.json();
+  $("commits").innerHTML = r.ok ? "<pre>" + esc(j.log || "(no commits in this range)") + "</pre>" : '<span style="color:var(--bad)">' + esc(j.error) + "</span>";
+}
+$("preview").onclick = preview;
+$("run").onclick = async () => {
+  const r = await fetch("/api/run", { method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ before: $("before").value, after: $("after").value, allowFixes: $("fixes").checked }) });
+  if (!r.ok) alert((await r.json()).error); else connect();
+};
+$("stop").onclick = () => fetch("/api/stop", { method: "POST" });
+fetch("/api/info").then((r) => r.json()).then((i) => { $("mode").textContent = i.demo ? "demo mode (no API use)" : "live (uses your Claude plan)"; $("branch").textContent = i.branch || i.head.slice(0, 7); connect(); preview(); });
+</script></body></html>

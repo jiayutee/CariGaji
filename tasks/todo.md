@@ -405,3 +405,15 @@ Read from the action's source (cloned, d305b0f) before building, which changed t
 - [x] YAML parses; probe.sh syntax ok
 - [ ] NOT run: needs the secret and the workflow on main. Untested: the exact `--allowedTools` set
       (a missing rule shows up as "not permitted" in the report), report.md hand-off, range resolution.
+
+## Local live viewer (2026-12-06)
+The owner asked for an interface like the workshop dashboard, usable before merging. Built
+`tools/watcher-viewer/` (zero dependencies): server.mjs + index.html + demo.mjs. Runs `claude -p
+--output-format stream-json` in a throwaway git worktree with the SAME prompt and the SAME
+allow/deny lists as the workflow (parsed from watcher.yml, so they cannot drift), streams events
+over SSE, shows tool calls / blocked calls / stats / report. Report-only unless "Allow fix branches".
+- [x] Verified in demo mode over HTTP: bad ref, bad Host, wrong content-type rejected; run, events,
+      report, worktree cleanup; Playwright screenshot, 0 console errors, 6 tool cards, 1 blocked
+- [x] Verified real-mode wiring with a stub `claude`: flags, allowlist from watcher.yml, full-sha range,
+      report-only denies appended, runs inside the worktree
+- [ ] NOT verified: a real `claude -p` run (would spend the owner's plan; the session's own login is not theirs)
