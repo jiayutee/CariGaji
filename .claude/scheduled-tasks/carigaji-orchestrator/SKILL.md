@@ -79,7 +79,7 @@ Notion write-shape notes (learned the hard way — see project memory if this se
 - Main app: carigaji-app.jsx (single-file React SPA, ~3000+ lines)
 - Supabase URL: https://eqxpskyymohghxgtykfr.supabase.co
 - Migrations: supabase/migrations/
-- Deploy: git push to main → GitHub Actions → https://jiayutee.github.io/CariGaji/
+- Deploy: git push to main → live at https://carigaji.jiayutee.workers.dev/ (primary, canonical host); GitHub Actions also publishes a secondary mirror at https://jiayutee.github.io/CariGaji/
 - BRAND tokens: primary "#2563EB" blue, accent "#0891B2"
 - Admin: user?.app_metadata?.role === "admin"
 - NEVER touch: .env files, secrets, force-push, --no-verify
@@ -378,10 +378,10 @@ Co-Authored-By: Claude Fable 5 <noreply@anthropic.com>"
 
 After pushing, wait ~60s for the "Deploy to GitHub Pages" workflow to build and
 push to gh-pages, THEN force a fresh Pages publish (GitHub's legacy publish step
-tends to wedge otherwise — this is required for changes to actually go live):
+tends to wedge otherwise — this is required for the Pages mirror to update):
   gh api -X POST repos/jiayutee/CariGaji/pages/builds
-Then confirm the live site is fresh:
-  curl -s https://jiayutee.github.io/CariGaji/ | grep -q "<expected new string>" && echo LIVE || echo STALE
+Then confirm the primary live site is fresh:
+  curl -s https://carigaji.jiayutee.workers.dev/ | grep -q "<expected new string>" && echo LIVE || echo STALE
 (gh reads GH_TOKEN from .env, already loaded.) If the deploy or publish fails,
 Telegram the owner and treat fixing it as the next cycle's Priority 5 task.
 
