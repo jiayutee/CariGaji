@@ -1,0 +1,134 @@
+name: CariGaji Watcher
+
+# After every push to main, an agent on Claude Managed Agents reviews the commit
+# range for bugs and network-traffic problems, and opens a GitHub issue with the
+# findings. It may push fix branches named watcher/*; it never touches main.
+# Setup: managed-agent/README.md. Until the secrets below exist this job exits
+# green without doing anything, so it is safe to merge before setup.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      before:
+        description: "Base commit (default: 10 commits before the after commit)"
+        required: false
+      after:
+        description: "Head commit (default: current main)"
+        required: false
+
+# One review at a time so runs queue instead of racing on the agent's notebook.
+concurrency:
+  group: carigaji-watcher
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  issues: write
+  actions: read
+
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      WATCHER_REPO_TOKEN: ${{ secrets.WATCHER_REPO_TOKEN }}
+      WATCHER_AGENT_ID: ${{ vars.WATCHER_AGENT_ID }}
+      WATCHER_ENVIRONMENT_ID: ${{ vars.WATCHER_ENVIRONMENT_ID }}
+      WATCHER_NOTEBOOK_ID: ${{ vars.WATCHER_NOTEBOOK_ID }}
+      WATCHER_REPO: ${{ github.repository }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Check setup
+        id: ready
+        run: |
+          missing=""
+          for v in ANTHROPIC_API_KEY WATCHER_REPO_TOKEN WATCHER_AGENT_ID WATCHER_ENVIRONMENT_ID WATCHER_NOTEBOOK_ID; do
+            [ -n "${!v}" ] || missing="$missing $v"
+          done
+          if [ -n "$missing" ]; then
+            echo "::notice::Watcher not set up (missing:$missing). See managed-agent/README.md."
+            echo "go=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "go=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v4
+        if: steps.ready.outputs.go == 'true'
+        with:
+          fetch-depth: 50
+
+      - uses: actions/setup-node@v4
+        if: steps.ready.outputs.go == 'true'
+        with:
+          node-version: '20'
+
+      - name: Resolve commit range
+        if: steps.ready.outputs.go == 'true'
+        env:
+          EVENT: ${{ github.event_name }}
+          PUSH_BEFORE: ${{ github.event.before }}
+          PUSH_AFTER: ${{ github.sha }}
+          IN_BEFORE: ${{ inputs.before }}
+          IN_AFTER: ${{ inputs.after }}
+        run: |
+          if [ "$EVENT" = "workflow_dispatch" ]; then
+            after="$(git rev-parse "${IN_AFTER:-HEAD}")"
+            before="$(git rev-parse "${IN_BEFORE:-$after~10}" 2>/dev/null || git rev-list --max-parents=0 HEAD | tail -1)"
+            reason="manual run"
+          else
+            after="$PUSH_AFTER"
+            before="$PUSH_BEFORE"
+            case "$before" in 0000000*) before="$(git rev-parse "$after^")" ;; esac
+            reason="push to main"
+          fi
+          echo "BEFORE=$before" >> "$GITHUB_ENV"
+          echo "AFTER=$after" >> "$GITHUB_ENV"
+          echo "REASON=$reason" >> "$GITHUB_ENV"
+          echo "Range: $before..$after ($reason)"
+
+      - name: Wait for the deploy of this commit (up to 10 min)
+        if: steps.ready.outputs.go == 'true' && github.event_name == 'push'
+        run: |
+          for i in $(seq 1 40); do
+            state="$(gh run list --workflow deploy.yml --commit "$AFTER" --json status,conclusion --jq '.[0] | "\(.status) \(.conclusion)"' 2>/dev/null || true)"
+            case "$state" in completed*) echo "deploy: $state"; break ;; esac
+            sleep 15
+          done
+
+      - name: Install
+        if: steps.ready.outputs.go == 'true'
+        working-directory: managed-agent
+        run: npm ci
+
+      - name: Run the Watcher
+        if: steps.ready.outputs.go == 'true'
+        working-directory: managed-agent
+        run: |
+          set -o pipefail
+          node run.mjs --before "$BEFORE" --after "$AFTER" --reason "$REASON" --out "$GITHUB_WORKSPACE/report.md" | tee -a "$GITHUB_STEP_SUMMARY" > /dev/null
+
+      - name: Open an issue if there are findings
+        if: steps.ready.outputs.go == 'true'
+        run: |
+          [ -s report.md ] || { echo "no report"; exit 1; }
+          status="$(grep -E '^WATCHER_STATUS:' report.md | tail -1 | awk '{print $2}')"
+          branches="$(grep -E '^FIX_BRANCHES:' report.md | tail -1 | sed 's/^FIX_BRANCHES:[[:space:]]*//')"
+          echo "status=$status branches=$branches"
+          [ "$status" = "findings" ] || exit 0
+          {
+            head -c 60000 report.md
+            echo
+            echo
+            echo "---"
+            echo "Range \`${BEFORE:0:7}..${AFTER:0:7}\` · [workflow run]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)"
+            if [ -n "$branches" ] && [ "$branches" != "none" ]; then
+              for b in $(echo "$branches" | tr ',' ' '); do
+                case "$b" in watcher/*) echo "- fix branch: [$b]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/compare/main...$b)" ;; esac
+              done
+            fi
+          } > issue.md
+          gh label create watcher --color 5319e7 --description "Opened by the CariGaji Watcher agent" --force >/dev/null
+          gh issue create --title "Watcher: findings in ${BEFORE:0:7}..${AFTER:0:7}" --label watcher --body-file issue.md

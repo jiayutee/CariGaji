@@ -325,3 +325,60 @@ Follow-ups done 2026-10-13: 4baa482 (DB notification/rate-cap text, migration 20
 checked), 3c51a03 (seal overlap, flexible label columns, two-line pos/applied, tooltip size,
 #fff -> BRAND.onSolid). Deep-link fallback is being fixed in its own session. Still open:
 signed-in click-through by owner. Transport tile fixed (see git log).
+
+---
+
+# Managed Agent: "CariGaji Watcher" — bug & network-traffic triage from GitHub changes (2026-12-06)
+
+Source pattern: anthropics/cwc-workshops `ship-your-first-managed-agent` (agent + environment +
+skills + session + event stream; memory stores). The workshop's incident dashboard, mock data and
+Streamlit UI are NOT copied — only the Managed Agents building blocks.
+
+## Facts that shape the design
+- This session has no `ANTHROPIC_API_KEY` (api.anthropic.com answers 401) and no PAT for
+  jiayutee/carigaji, so cloud resources cannot be created from here. Deliverable = code + CI workflow
+  + one idempotent `setup` script the owner runs once with their key. Nothing here is "live" until then.
+- The live site (carigaji.jiayutee.workers.dev) is not reachable from this sandbox, so the probe
+  script is tested against a local `vite preview` instead; the agent's own container reaches the site.
+- A `github_repository` resource mounts the repo in the agent's container; the token never enters the
+  container (git proxy injects it). Fine-grained PAT, Contents: Read only, for a report-only agent.
+- Environment networking `limited` + `allowed_hosts`, web_fetch/web_search off.
+
+## Design
+- Agent `carigaji-watcher` (claude-opus-5-5, agent toolset, web tools off, no custom tools).
+- Skills (folders with SKILL.md, versioned on change):
+  - `carigaji-bug-triage`: how to read a commit range here (carigaji-app.jsx ~15k lines, portals in
+    src/portals, supabase/migrations, RLS recursion/trigger lessons from tasks/lessons.md), run
+    `npm ci` + `check:undef/i18n/route/brand` + `vite build`, rank suspects by blast radius.
+  - `carigaji-traffic-audit`: request-count/size review — polling intervals, realtime subscriptions
+    without cleanup, N+1 / `select *` / unbounded Supabase queries, bundle size delta, cache headers,
+    redirect chain, TTFB, via a bundled `probe.sh` (curl timings) against the live URL.
+- Memory (workshop Part 3): one read-write notebook store; agent records findings so repeat
+  regressions are recognised, and does not re-report known ones.
+- Output: markdown report on stdout (+ `/mnt/session/outputs/report.md`). The CI job posts it as a
+  GitHub issue/commit comment with the workflow's own GITHUB_TOKEN. The agent never pushes or merges.
+- Triggers: (a) GitHub Actions on push to main (after deploy) with `before..after` range; (b) daily
+  schedule; (c) manual dispatch. Prompt includes the commit range; agent reads `git log/diff`.
+
+## Files (all new, under `managed-agent/` unless noted)
+- [x] `managed-agent/setup.mjs`  idempotent: environment, skills, notebook, investigator + commander agents
+- [x] `managed-agent/run.mjs`    create session (github_repository + notebook + budget), stream events, report
+- [x] `managed-agent/prompts/{commander,investigator}.md`, `skills/*/SKILL.md`, `skills/carigaji-traffic-audit/probe.sh`
+- [x] `.github/workflows/watcher.yml`  push to main + manual; secrets ANTHROPIC_API_KEY, WATCHER_REPO_TOKEN
+- [x] `managed-agent/README.md`  setup, cost/safety, how to change prompts/skills
+- [x] `.gitignore`: state file, node_modules
+
+## Verification (before calling it done)
+- [x] `node --check` all scripts; `run.mjs --dry-run` prints the session payload with the token redacted; bad sha exits 2
+- [x] Payload shapes type-checked against @anthropic-ai/sdk 1.17 with tsc (caught `display_name`, `memoryStores`); remaining diagnostics are only string-literal widening in untyped JS
+- [x] probe.sh vs local `vite preview`: 4 routes 200, asset found, 62112 gz bytes = vite's own 62.11 kB (also caught and fixed a gzip-parse bug)
+- [x] Workflow YAML parses (PyYAML). actionlint NOT run: downloading and running the binary was blocked by the sandbox classifier
+- [x] Existing gate (check:undef/i18n/routes/brand, vite build) unaffected
+- [ ] Live run: NOT done, no ANTHROPIC_API_KEY or repo token in this session
+
+## Review
+Built as chosen by the owner: full team (commander + investigator threads per area), report plus
+`watcher/*` fix branches, run after each push to main. Not exercised against the live API, so prompt
+quality, skill upload and the multiagent roster call are untested until the first real run.
+Known gaps: no Supabase/Cloudflare log access (static + probe only); SQL/RLS fixes are recommendations
+only; main must be protected by a ruleset because a Contents:write token can push anywhere.

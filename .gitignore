@@ -9,3 +9,6 @@ logs/
 scripts/__pycache__/
 .claude/launch.json
 .claude/worktrees/
+# CariGaji Watcher (managed-agent/): local resource IDs and installed packages
+managed-agent/.watcher-state.json
+managed-agent/node_modules/

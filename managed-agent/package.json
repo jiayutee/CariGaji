@@ -1,0 +1,13 @@
+{
+  "name": "carigaji-managed-agent",
+  "private": true,
+  "type": "module",
+  "version": "0.0.0",
+  "scripts": {
+    "setup": "node setup.mjs",
+    "run": "node run.mjs"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.17.0"
+  }
+}
