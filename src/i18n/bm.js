@@ -928,6 +928,8 @@ export default {
     "filters.label": "Penapis",
     "filters.hide": "Sembunyi Penapis",
     "discover.verifiedEmployerTooltip": "Majikan disahkan SSM",
+    "shift.exampleListing": "Contoh penyenaraian",
+    "shift.exampleListingHint": "Ini ialah syif contoh sebagai ilustrasi sahaja, bukan peluang kerja sebenar",
     "discover.viewEmployerRatings": "Lihat penilaian majikan ini",
     "discover.welcomeBack": "Selamat kembali, {name}",
     "discover.subtitleLoggedIn": "Cari syif berhampiran anda — tetapkan kadar anda sendiri",

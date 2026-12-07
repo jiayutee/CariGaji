@@ -927,6 +927,8 @@ export default {
     "filters.label": "筛选条件",
     "filters.hide": "隐藏筛选条件",
     "discover.verifiedEmployerTooltip": "SSM 认证雇主",
+    "shift.exampleListing": "示例职位",
+    "shift.exampleListingHint": "这是仅供示范的示例班次，并非真实的招聘职位",
     "discover.viewEmployerRatings": "查看该雇主的评分",
     "discover.welcomeBack": "欢迎回来，{name}",
     "discover.subtitleLoggedIn": "寻找附近的班次 — 自定时薪",

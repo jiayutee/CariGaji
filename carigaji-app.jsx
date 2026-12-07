@@ -1348,6 +1348,8 @@ const TRANSLATIONS = {
     "filters.label": "Filters",
     "filters.hide": "Hide Filters",
     "discover.verifiedEmployerTooltip": "SSM-verified employer",
+    "shift.exampleListing": "Example listing",
+    "shift.exampleListingHint": "This is a sample shift for illustration only, not a real job opening",
     "discover.viewEmployerRatings": "View this employer's ratings",
     "discover.welcomeBack": "Welcome back, {name}",
     "discover.subtitleLoggedIn": "Find shifts near you — set your own rate",
@@ -2887,7 +2889,7 @@ export const DisputeAttachments = ({ items }) => {
   );
 };
 
-export const Badge = memo(({ color = "gray", children, size = "sm" }) => {
+export const Badge = memo(({ color = "gray", children, size = "sm", title }) => {
   const map = {
     gray: { bg: BRAND.grayLight, text: BRAND.textMuted },
     green: { bg: BRAND.greenLight, text: BRAND.onGreenLight },
@@ -2899,7 +2901,7 @@ export const Badge = memo(({ color = "gray", children, size = "sm" }) => {
   };
   const c = map[color] || map.gray;
   return (
-    <span style={{
+    <span title={title} style={{
       display: "inline-flex", alignItems: "center",
       padding: size === "xs" ? "1px 6px" : "2px 10px",
       borderRadius: RADIUS.pill,
@@ -7114,22 +7116,33 @@ const WorkerPortal = ({ onOpenPortal, isMobile = false, user = null, userRole = 
     const timer = setTimeout(() => setPendingChatShiftId(null), 8000);
     return () => clearTimeout(timer);
   }, [pendingChatShiftId, chatConversations]);
-  // A shift page is only offered to search engines when its employer is a real
-  // one. Starts false, so a demo shift is never indexable even for an instant.
-  const [indexableEmployers, setIndexableEmployers] = useState({});
+  // employerId -> true (demo) / false (real) / null (lookup failed). One RPC per
+  // distinct employer, shared by two readers: a shift page is only offered to
+  // search engines when the employer is a real one (=== false, so unknown and
+  // failed lookups are never indexable), and a demo employer's shifts carry an
+  // "Example listing" badge (=== true). profiles has no anon SELECT policy, so
+  // the shifts query's employer embed can't carry the flag; the RPC can.
+  const [demoEmployers, setDemoEmployers] = useState({});
+  const demoLookups = useRef(new Set());
   useEffect(() => {
-    const id = selectedShift?.employerId;
-    if (!id || id in indexableEmployers) return;
-    supabase.rpc('is_demo_account', { p_user_id: id }).then(({ data, error }) => {
-      setIndexableEmployers(prev => ({ ...prev, [id]: !error && data === false }));
+    const ids = [...new Set([selectedShift?.employerId, ...(liveShifts ?? []).map(s => s.employerId)])]
+      .filter(id => id && !demoLookups.current.has(id));
+    ids.forEach(id => {
+      demoLookups.current.add(id);
+      supabase.rpc('is_demo_account', { p_user_id: id }).then(({ data, error }) => {
+        setDemoEmployers(prev => ({ ...prev, [id]: error ? null : data === true }));
+      });
     });
-  }, [selectedShift?.employerId, indexableEmployers]);
+  }, [selectedShift?.employerId, liveShifts]);
+  const exampleListingBadge = (employerId, size) => demoEmployers[employerId] === true
+    ? <Badge color="gray" size={size} title={t("shift.exampleListingHint")}>{t("shift.exampleListing")}</Badge>
+    : null;
   const workerTabKeys = { applications: "nav.myBids", chat: "nav.chat", earnings: "nav.earnings", profile: "nav.profile" };
   const workerHead = selectedShift?.id
     ? {
         title: `${selectedShift.title} \u2013 ${selectedShift.employer} | ${SITE.name}`,
         description: `${selectedShift.title} \u00b7 RM${selectedShift.wageMin}\u2013${selectedShift.wageMax}/${t("discover.perHour").replace("/", "")} \u00b7 ${selectedShift.location}`,
-        index: indexableEmployers[selectedShift.employerId] === true,
+        index: demoEmployers[selectedShift.employerId] === false,
       }
     : tab === "discover"
       ? { title: t("seo.homeTitle"), description: t("seo.homeDescription"), index: true }
@@ -8858,6 +8871,7 @@ const WorkerPortal = ({ onOpenPortal, isMobile = false, user = null, userRole = 
             <Badge color="amber">{shiftCategoryLabel(selectedShift.category, t)}</Badge>
             <Badge color="green">{t("shiftDetail.positions")} {selectedShift.headcount}</Badge>
             <Badge color="blue">{t("shiftDetail.applied")} {selectedShift.totalApplicants}</Badge>
+            {exampleListingBadge(selectedShift.employerId)}
           </div>
           <div style={{ fontSize: isMobile ? FS.lead : FS.h2, fontWeight: 600, color: BRAND.onSolid, lineHeight: 1.2, marginBottom: 8 }}>{selectedShift.title}</div>
           <div style={{ fontSize: isMobile ? FS.meta : FS.body, color: "rgba(255,255,255,0.85)" }}>{selectedShift.employer}</div>
@@ -9149,6 +9163,7 @@ const WorkerPortal = ({ onOpenPortal, isMobile = false, user = null, userRole = 
                       <div style={{ flex: 1 }}>
                         <div style={{ display: "flex", gap: 4, marginBottom: 6, flexWrap: "wrap" }}>
                           <Badge color="amber" size="xs">{shiftCategoryLabel(s.category, t)}</Badge>
+                          {exampleListingBadge(s.employerId, "xs")}
                         </div>
                         <div style={{ fontWeight: 600, fontSize: isMobile ? FS.meta : FS.bodyLg, color: BRAND.text, lineHeight: 1.3, marginBottom: 2 }}>{s.title}</div>
                         <div style={{ fontSize: FS.meta, color: BRAND.textMuted, display: "flex", alignItems: "center", gap: 4 }}>
